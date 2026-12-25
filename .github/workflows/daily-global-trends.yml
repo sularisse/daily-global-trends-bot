@@ -10,6 +10,11 @@ on:
         description: "只產生日報、不推 LINE（測試用）"
         type: boolean
         default: false
+      target:
+        description: "要跑哪一份（排程時固定兩份都跑：先全球、再生醫）"
+        type: choice
+        options: [both, global, biomed]
+        default: both
 
 concurrency:
   group: daily-global-trends
@@ -18,7 +23,7 @@ concurrency:
 jobs:
   send-digest:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     permissions:
       contents: read
 
@@ -30,6 +35,7 @@ jobs:
           python-version: "3.12"
 
       - name: Generate digest and push to LINE
+        if: ${{ inputs.target != 'biomed' }}
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
@@ -38,11 +44,24 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
         run: python scripts/digest.py
 
+      # 生醫趨勢日報：同一次執行、接在全球日報之後推送；全球那份失敗也照跑
+      - name: Generate biomedical digest and push to LINE
+        if: ${{ !cancelled() && inputs.target != 'global' }}
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+        run: python scripts/biomed_digest.py
+
       - name: Keep a copy of today's digest
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: digest-${{ github.run_id }}
-          path: digest.txt
+          path: |
+            digest.txt
+            biomed_digest.txt
           if-no-files-found: ignore
           retention-days: 14
