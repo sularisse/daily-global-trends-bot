@@ -32,6 +32,7 @@ RSS_QUERIES = [
     "supply chain OR semiconductor OR critical minerals when:2d",
 ]
 
+DEFAULT_MODEL = "gemini-2.5-flash"
 LINE_TEXT_LIMIT = 4800      # LINE 單則文字上限 5000 字，留一點空間給分頁標記
 LINE_MAX_BUBBLES = 5        # 一次 push 最多 5 則；同一次 push 只算 1 則額度
 
@@ -155,12 +156,17 @@ def build_prompt(items, date_str):
 
 def call_gemini(prompt):
     api_key = require_env("GEMINI_API_KEY")
-    model = os.getenv("GEMINI_MODEL", "").strip() or "gemini-2.5-flash"
-    url = (
-        "https://generativelanguage.googleapis.com/v1beta/models/"
-        + urllib.parse.quote(model, safe="")
-        + ":generateContent"
-    )
+    model = os.getenv("GEMINI_MODEL", "").strip() or DEFAULT_MODEL
+    print(f"Using Gemini model: {model}")
+
+    def model_url(name):
+        return (
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            + urllib.parse.quote(name, safe="")
+            + ":generateContent"
+        )
+
+    url = model_url(model)
     payload = {
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
         "generationConfig": {
@@ -192,6 +198,12 @@ def call_gemini(prompt):
             return text
         except Exception as exc:
             last_exc = exc
+            # GEMINI_MODEL 若填了已下架或打錯的型號，自動改用預設型號
+            if model != DEFAULT_MODEL and ("HTTP 404" in str(exc) or "HTTP 400" in str(exc)):
+                print(f"Model {model!r} rejected; falling back to {DEFAULT_MODEL}")
+                model = DEFAULT_MODEL
+                url = model_url(model)
+                continue
             wait = 20 * (attempt + 1)
             print(f"Gemini attempt {attempt+1} failed: {exc}; retry in {wait}s")
             time.sleep(wait)
