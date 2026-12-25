@@ -31,7 +31,6 @@ FEEDS = [
     {"name": "bioRxiv", "kind": "preprint", "url": "https://connect.biorxiv.org/biorxiv_xml.php?subject=all", "max_age": 4},
     {"name": "WHO", "kind": "official", "url": "https://www.who.int/rss-feeds/news-english.xml", "max_age": 7},
     {"name": "U.S. FDA", "kind": "official", "url": "https://www.fda.gov/about-fda/contact-fda/stay-informed/rss-feeds/press-releases/rss.xml", "max_age": 7},
-    {"name": "NIH", "kind": "official", "url": "https://www.nih.gov/news-releases/feed.xml", "max_age": 7},
     {"name": "STAT News", "kind": "news", "url": "https://www.statnews.com/feed/", "max_age": 3},
 ]
 
@@ -238,6 +237,7 @@ def build_prompt(items, date_str):
 
     任務：從下方候選中挑出 7 則真正重要、主題分散的生醫項目，涵蓋前沿研究與產業／公共衛生動態。
     - 至少 3 則是研究（期刊論文或預印本），至少 2 則是新聞或官方公告。
+    - 同一個來源（例如同一本期刊）最多選 2 則。
     - 主題分散，例如：分子與細胞生物學、基因與細胞治療、感染與免疫、腫瘤、神經、檢驗診斷與生物標記、新藥與臨床試驗、公共衛生與法規、生技產業；不要全是同一類。
     - 優先選有實質發現或政策影響的項目，避開純人事、財報、促銷與標題黨。
 
@@ -248,11 +248,14 @@ def build_prompt(items, date_str):
     - (新聞) 新聞報導；若報導的是一篇研究，請說明研究發表在哪裡（標題或摘要看得出來時）。
 
     寫作要求：
-    - 全文使用繁體中文（台灣用語），專有名詞第一次出現時附英文原文，例如「嵌合抗原受體 T 細胞（CAR-T）」。
-    - 術語要精確，統計寫法要正確（例如信賴區間寫 CI）。
+    - 全文使用繁體中文（台灣用語），專有名詞第一次出現時附英文原文。
+    - 術語要精確：中文全名必須和英文縮寫正確對應（例如 TCR-T 是「T 細胞受體改造 T 細胞」，CAR-T 才是「嵌合抗原受體 T 細胞」），沒把握的譯名就只寫英文；統計寫法要正確（例如信賴區間寫 CI）。
+    - 研究設計、樣本數、是否用了動物或人體檢體，只寫候選標題或摘要看得出來的；看不出來就直接寫「從標題與摘要無法確認研究設計」，不可猜測。
+    - 不要虛構特定人士或團體的立場；候選資料沒有反方意見時，可以寫你分析出的可能疑慮，但要寫成分析，不要寫成某些人說。
     - 語氣理性、克制，不煽情、不誇大療效，不把相關說成因果，不把動物或細胞結果說成人體療效。
     - 只能使用候選清單中提供的標題、來源與 URL，不可編造任何網址或來源。
     - 數字只寫候選標題或摘要中出現的；不確定就不要寫數字。
+    - 「今日生醫趨勢判讀」只能根據你選出的這 7 則來寫，不要提到沒選進來的項目。
     - 不要使用 Markdown（不要 **粗體**、不要 # 標題），因為會直接傳到 LINE。
     - 嚴格依照以下格式輸出，不要加開場白或結尾客套話：
 

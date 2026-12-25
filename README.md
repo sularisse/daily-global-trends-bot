@@ -5,7 +5,7 @@ GitHub Actions 每天台灣時間早上約 8:00 自動執行：
 1. 從 Google News RSS 抓近兩天的國際新聞候選。
 2. 用 Gemini 依固定格式寫成繁體中文「全球趨勢日報」（7 則分析＋「今日全球趨勢判讀」5 點）。
 3. 用 LINE Messaging API 推播給你自己。
-4. 同一次執行接著產生「生醫趨勢日報」：從 Nature、Nature Medicine、Nature Biotechnology、Science、Cell、NEJM、The Lancet、medRxiv／bioRxiv、WHO、FDA、NIH、STAT News 的 RSS 和 Google News 生醫新聞挑 7 則（研究與新聞混合，標明同儕審查或預印本），再推一次 LINE。
+4. 同一次執行接著產生「生醫趨勢日報」：從 Nature、Nature Medicine、Nature Biotechnology、Science、Cell、NEJM、The Lancet、medRxiv／bioRxiv、WHO、FDA、STAT News 的 RSS 和 Google News 生醫新聞挑 7 則（研究與新聞混合，標明同儕審查或預印本），再推一次 LINE。
 
 程式在 `scripts/digest.py`（全球）和 `scripts/biomed_digest.py`（生醫），排程在 `.github/workflows/daily-global-trends.yml`。
 
