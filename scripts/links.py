@@ -29,9 +29,16 @@ def decode_google_news(url):
     if not m:
         return url
     art_id = m.group(1)
-    page = _get(f"https://news.google.com/rss/articles/{art_id}")
-    sig = re.search(r'data-n-a-sg="([^"]+)"', page)
-    ts = re.search(r'data-n-a-ts="([^"]+)"', page)
+    sig = ts = None
+    for page_url in (f"https://news.google.com/articles/{art_id}", f"https://news.google.com/rss/articles/{art_id}"):
+        try:
+            page = _get(page_url)
+        except Exception:
+            continue
+        sig = re.search(r'data-n-a-sg="([^"]+)"', page)
+        ts = re.search(r'data-n-a-ts="([^"]+)"', page)
+        if sig and ts:
+            break
     if not (sig and ts):
         raise RuntimeError("signature not found")
     inner = (
@@ -61,19 +68,33 @@ def strip_tracking(url):
         return url
 
 
+def short_link(url):
+    """解不回原文網址時的備案：is.gd 短網址，點了一樣會轉到原文。失敗就保留原網址。"""
+    try:
+        api = "https://is.gd/create.php?" + urllib.parse.urlencode({"format": "simple", "url": url})
+        short = _get(api, timeout=15).strip()
+        if short.startswith("https://is.gd/"):
+            return short
+    except Exception as exc:
+        print(f"is.gd failed: {exc}")
+    return url
+
+
 def shorten_url(url, cache):
     if url in cache:
         return cache[url]
     out = url
-    for attempt in range(2):
-        try:
-            out = decode_google_news(url)
-            break
-        except Exception as exc:
-            if attempt:
-                print(f"Link decode failed, keeping Google News link: {exc}")
-            else:
-                time.sleep(3)
+    if GN_PREFIX.match(url):
+        for attempt in range(3):
+            time.sleep(1.5 * (attempt + 1))  # 太快連續解碼會被 Google 回 400
+            try:
+                out = decode_google_news(url)
+                break
+            except Exception as exc:
+                last = exc
+        else:
+            print(f"Link decode failed ({last}); using is.gd short link instead")
+            out = short_link(url)
     out = strip_tracking(out)
     cache[url] = out
     return out
