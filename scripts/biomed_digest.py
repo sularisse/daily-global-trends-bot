@@ -281,6 +281,7 @@ def normalize(text, date_str):
     if lines and lines[0].startswith("生醫趨勢日報"):
         lines[0] = f"生醫趨勢日報｜{date_str}"
     text = "\n".join(lines)
+    text = re.sub(r"^今日[^\n]{0,8}判讀[：:]?\s*$", "今日生醫趨勢判讀", text, flags=re.M)
     text = re.sub(r"^(URL|網址)\s*[:：]\s*", "URL：", text, flags=re.M)
     text = re.sub(r"^(類型|原文標題|來源|補充來源標題)\s*:\s*", r"\1：", text, flags=re.M)
     return text
@@ -298,6 +299,11 @@ def format_problems(text, date_str):
     items = len(re.findall(r"^\d+\.\s", text, flags=re.M))
     if items < 6:
         problems.append(f"only {items} numbered items")
+    # 每則的主要來源是緊接在「原文標題」後的那行；同一來源最多 2 則
+    sources = re.findall(r"^原文標題：.*\n來源：(.+)$", text, flags=re.M)
+    for name in set(sources):
+        if sources.count(name) > 2:
+            problems.append(f"{sources.count(name)} items from {name}")
     return problems
 
 
