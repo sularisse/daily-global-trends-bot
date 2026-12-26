@@ -272,25 +272,44 @@ def build_prompt(items, date_str):
     )
 
 
-def looks_valid(text, date_str):
-    return (
-        text.startswith(f"生醫趨勢日報｜{date_str}")
-        and "今日生醫趨勢判讀" in text
-        and len(re.findall(r"^URL：", text, flags=re.M)) >= 5
-    )
+def normalize(text, date_str):
+    """把模型常見的小偏差（半形冒號、半形直線、多一句開場白）修成固定格式。"""
+    idx = text.find("生醫趨勢日報")
+    if idx > 0:
+        text = text[idx:]
+    lines = text.split("\n")
+    if lines and lines[0].startswith("生醫趨勢日報"):
+        lines[0] = f"生醫趨勢日報｜{date_str}"
+    text = "\n".join(lines)
+    text = re.sub(r"^(URL|網址)\s*[:：]\s*", "URL：", text, flags=re.M)
+    text = re.sub(r"^(類型|原文標題|來源|補充來源標題)\s*:\s*", r"\1：", text, flags=re.M)
+    return text
+
+
+def format_problems(text, date_str):
+    problems = []
+    if not text.startswith(f"生醫趨勢日報｜{date_str}"):
+        problems.append(f"header={text[:40]!r}")
+    if "今日生醫趨勢判讀" not in text:
+        problems.append("missing 今日生醫趨勢判讀")
+    urls = len(re.findall(r"^URL：", text, flags=re.M))
+    if urls < 5:
+        problems.append(f"only {urls} URL lines")
+    items = len(re.findall(r"^\d+\.\s", text, flags=re.M))
+    if items < 6:
+        problems.append(f"only {items} numbered items")
+    return problems
 
 
 def generate_digest(items, date_str):
     prompt = build_prompt(items, date_str)
     text = ""
-    for attempt in range(2):
-        text = clean_markdown(call_gemini(prompt))
-        idx = text.find("生醫趨勢日報")
-        if idx > 0:
-            text = text[idx:]
-        if looks_valid(text, date_str):
+    for attempt in range(3):
+        text = normalize(clean_markdown(call_gemini(prompt)), date_str)
+        problems = format_problems(text, date_str)
+        if not problems:
             return text
-        print(f"Digest format check failed (attempt {attempt+1}); regenerating.")
+        print(f"Digest format check failed (attempt {attempt+1}): {'; '.join(problems)} ({len(text)} chars)")
     print("Warning: sending digest even though format check failed.")
     return text
 

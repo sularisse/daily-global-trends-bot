@@ -2,8 +2,12 @@ name: Daily Global Trends LINE Digest
 
 on:
   schedule:
-    # 台灣時間 07:45 = UTC 23:45。GitHub 排程常會晚 10–20 分鐘，提早開始跑，讓日報約 8 點送到。
-    - cron: "45 23 * * *"
+    # GitHub 的排程常會延遲，偶爾整個漏掉，所以排了幾個備援時段（UTC，台灣時間 +8）。
+    # 每次排程先檢查「今天（台北日期）是否已有排程跑過」，有就整份跳過，不會重複推播。
+    - cron: "17 23 * * *"   # 07:17 主要時段，通常 7:30–8:00 送到
+    - cron: "7 0 * * *"     # 08:07 備援
+    - cron: "7 1 * * *"     # 09:07 備援
+    - cron: "37 2 * * *"    # 10:37 最後備援
   workflow_dispatch:
     inputs:
       dry_run:
@@ -26,16 +30,36 @@ jobs:
     timeout-minutes: 35
     permissions:
       contents: read
+      actions: write   # 讀取今天的執行紀錄；並保持排程啟用（公開 repo 60 天沒動靜會被 GitHub 停用排程）
 
     steps:
+      - name: Skip if today's scheduled digest already ran
+        id: guard
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          since=$(date -u -d "@$(TZ=Asia/Taipei date -d 'today 00:00' +%s)" +%Y-%m-%dT%H:%M:%SZ)
+          count=$(gh api -X GET "repos/$REPO/actions/workflows/daily-global-trends.yml/runs" \
+            -f event=schedule -f "created=>=$since" -f per_page=50 \
+            --jq "[.workflow_runs[] | select(.id != $RUN_ID) | select(.status != \"completed\" or .conclusion == \"success\" or .conclusion == \"failure\")] | length")
+          echo "Scheduled runs already started today (since $since): $count"
+          if [ "$count" -gt 0 ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; else echo "skip=false" >> "$GITHUB_OUTPUT"; fi
+          # 重新確認排程是啟用狀態，順便重設 GitHub 的 60 天閒置計時
+          gh api -X PUT "repos/$REPO/actions/workflows/daily-global-trends.yml/enable" || echo "keepalive call failed (not fatal)"
+
       - uses: actions/checkout@v4
+        if: steps.guard.outputs.skip != 'true'
 
       - uses: actions/setup-python@v5
+        if: steps.guard.outputs.skip != 'true'
         with:
           python-version: "3.12"
 
       - name: Generate digest and push to LINE
-        if: ${{ inputs.target != 'biomed' }}
+        if: ${{ steps.guard.outputs.skip != 'true' && inputs.target != 'biomed' }}
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
@@ -46,7 +70,7 @@ jobs:
 
       # 生醫趨勢日報：同一次執行、接在全球日報之後推送；全球那份失敗也照跑
       - name: Generate biomedical digest and push to LINE
-        if: ${{ !cancelled() && inputs.target != 'global' }}
+        if: ${{ !cancelled() && steps.guard.outputs.skip != 'true' && inputs.target != 'global' }}
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
