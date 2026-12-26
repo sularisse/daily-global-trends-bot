@@ -21,6 +21,8 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
+from links import shorten_links
+
 TAIPEI = dt.timezone(dt.timedelta(hours=8))
 
 RSS_QUERIES = [
@@ -300,6 +302,7 @@ def main():
         raise RuntimeError("No news items collected from Google News RSS.")
 
     digest = generate_digest(items, date_str)
+    digest = shorten_links(digest)
     with open("digest.txt", "w", encoding="utf-8") as f:
         f.write(digest + "\n")
 

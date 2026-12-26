@@ -14,6 +14,7 @@ import textwrap
 import urllib.parse
 import xml.etree.ElementTree as ET
 
+from links import shorten_links
 from digest import TAIPEI, call_gemini, clean_markdown, fetch_url, send_line
 
 # kind：journal＝期刊（同儕審查）、preprint＝預印本（未經同儕審查）、
@@ -303,6 +304,7 @@ def main():
         raise RuntimeError("Too few biomedical items collected.")
 
     digest = generate_digest(items, date_str)
+    digest = shorten_links(digest)
     with open("biomed_digest.txt", "w", encoding="utf-8") as f:
         f.write(digest + "\n")
 
