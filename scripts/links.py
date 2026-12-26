@@ -7,11 +7,12 @@
 
 import json
 import re
+import time
 import urllib.parse
 import urllib.request
 
 GN_PREFIX = re.compile(r"^https://news\.google\.com/(?:rss/)?articles/([A-Za-z0-9_\-]+)")
-URL_IN_TEXT = re.compile(r"https?://[^\s）)」>]+")
+URL_LINE = re.compile(r"^(URL：\s*)(https?://\S+)", re.M)
 TRACKING = re.compile(r"^(utm_.*|fbclid|gclid|mc_cid|mc_eid|ocid|cmpid|smid|sref|taid|guccounter|guce_.*|_ga|ref|rss|feed|oc)$", re.I)
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 
@@ -64,10 +65,15 @@ def shorten_url(url, cache):
     if url in cache:
         return cache[url]
     out = url
-    try:
-        out = decode_google_news(url)
-    except Exception as exc:
-        print(f"Link decode failed, keeping Google News link: {exc}")
+    for attempt in range(2):
+        try:
+            out = decode_google_news(url)
+            break
+        except Exception as exc:
+            if attempt:
+                print(f"Link decode failed, keeping Google News link: {exc}")
+            else:
+                time.sleep(3)
     out = strip_tracking(out)
     cache[url] = out
     return out
@@ -75,7 +81,7 @@ def shorten_url(url, cache):
 
 def shorten_links(text):
     cache = {}
-    new = URL_IN_TEXT.sub(lambda m: shorten_url(m.group(0), cache), text)
+    new = URL_LINE.sub(lambda m: m.group(1) + shorten_url(m.group(2), cache), text)
     if cache:
         before = sum(len(k) for k in cache)
         after = sum(len(v) for v in cache.values())
